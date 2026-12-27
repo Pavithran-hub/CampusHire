@@ -1,0 +1,22 @@
+# Core API
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.32
+pydantic>=2.9
+pydantic-settings>=2.6
+
+# Database & Migrations (synchronous SQLAlchemy 2.0)
+SQLAlchemy>=2.0.35
+psycopg[binary]>=3.2
+alembic>=1.14
+
+# Background Jobs
+celery>=5.4
+redis>=5.2
+
+# Security (Phase 3 ready)
+PyJWT>=2.9
+argon2-cffi>=23.1
+
+# Testing
+pytest>=8.3
+httpx>=0.27
