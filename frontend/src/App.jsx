@@ -6,7 +6,10 @@ import LoginPage from "./pages/LoginPage.jsx";
 import NotFoundPage from "./pages/NotFoundPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import AdminDashboard from "./pages/admin/AdminDashboard.jsx";
+import CompaniesPage from "./pages/admin/CompaniesPage.jsx";
+import StudentsPage from "./pages/admin/StudentsPage.jsx";
 import RecruiterDashboard from "./pages/recruiter/RecruiterDashboard.jsx";
+import ProfilePage from "./pages/student/ProfilePage.jsx";
 import StudentDashboard from "./pages/student/StudentDashboard.jsx";
 
 export default function App() {
@@ -25,6 +28,14 @@ export default function App() {
           }
         />
         <Route
+          path="/student/profile"
+          element={
+            <ProtectedRoute allowedRoles={["student"]}>
+              <ProfilePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/recruiter"
           element={
             <ProtectedRoute allowedRoles={["recruiter"]}>
@@ -37,6 +48,22 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={["admin"]}>
               <AdminDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/companies"
+          element={
+            <ProtectedRoute allowedRoles={["admin"]}>
+              <CompaniesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/students"
+          element={
+            <ProtectedRoute allowedRoles={["admin"]}>
+              <StudentsPage />
             </ProtectedRoute>
           }
         />

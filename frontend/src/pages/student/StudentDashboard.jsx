@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext.jsx";
 
 export default function StudentDashboard() {
@@ -12,9 +13,14 @@ export default function StudentDashboard() {
             {user.role}
           </span>
         </p>
-        <p className="mt-2 text-sm text-slate-500">
-          Student profile, resume upload, eligible drives, and slot booking screens arrive in Phases 4–6.
-        </p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Link
+            to="/student/profile"
+            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          >
+            Complete / View Profile
+          </Link>
+        </div>
       </div>
     </div>
   );

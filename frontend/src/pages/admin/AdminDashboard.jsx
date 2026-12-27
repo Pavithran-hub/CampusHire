@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext.jsx";
 
 export default function AdminDashboard() {
@@ -12,9 +13,20 @@ export default function AdminDashboard() {
             {user.role}
           </span>
         </p>
-        <p className="mt-2 text-sm text-slate-500">
-          Companies, recruiters, student verification, drive publishing, reports, and audit logs arrive in Phases 4–11.
-        </p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Link
+            to="/admin/companies"
+            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          >
+            Manage Companies & Recruiters
+          </Link>
+          <Link
+            to="/admin/students"
+            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Verify Students
+          </Link>
+        </div>
       </div>
     </div>
   );
