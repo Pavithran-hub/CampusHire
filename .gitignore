@@ -22,6 +22,10 @@ frontend/.vite/
 backend/storage/
 uploads/
 
+# Celery beat runtime schedule files
+celerybeat-schedule*
+backend/celerybeat-schedule*
+
 # IDE & OS
 .vscode/
 .idea/
