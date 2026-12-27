@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     database_url: str = (
-        "postgresql+psycopg://campushire:campushire_dev_password@localhost:5432/campushire"
+        "postgresql+psycopg://campushire:campushire_dev_password@localhost:5433/campushire"
     )
     redis_url: str = "redis://localhost:6379/0"
     celery_broker_url: str = "redis://localhost:6379/0"
