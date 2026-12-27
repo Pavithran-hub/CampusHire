@@ -1,5 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { api, setAccessToken, setAuthFailureHandler } from "../services/api.js";
+import {
+  api,
+  broadcastLogout,
+  refreshAccessToken,
+  setAccessToken,
+  setAuthHandlers,
+} from "../services/api.js";
 
 const AuthContext = createContext(null);
 
@@ -19,19 +25,25 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    setAuthFailureHandler(clearSession);
-    return () => setAuthFailureHandler(null);
+    setAuthHandlers({
+      onUpdate: (nextUser) => {
+        if (nextUser) setUser(nextUser);
+      },
+      onFailure: clearSession,
+    });
+    return () => setAuthHandlers({ onUpdate: null, onFailure: null });
   }, [clearSession]);
 
-  // Silent refresh on initial page load using the HttpOnly refresh cookie.
+  // Silent refresh on initial page load (serialized via Web Locks across tabs).
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const { data } = await api.post("/auth/refresh");
+        const data = await refreshAccessToken({ force: false });
         if (!active) return;
-        setAccessToken(data.access_token);
-        setUser(data.user);
+        if (data?.user) {
+          setUser(data.user);
+        }
       } catch {
         if (!active) return;
         clearSession();
@@ -63,6 +75,7 @@ export function AuthProvider({ children }) {
       await api.post("/auth/logout");
     } finally {
       clearSession();
+      broadcastLogout();
     }
   }, [clearSession]);
 
