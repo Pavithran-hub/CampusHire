@@ -1,6 +1,8 @@
 """Application configuration loaded from environment variables."""
 
 from functools import lru_cache
+
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -15,6 +17,7 @@ class Settings(BaseSettings):
     app_name: str = "CampusHire"
     log_level: str = "INFO"
     enable_redis_check: bool = True
+    static_dir: str = "/app/static"
 
     database_url: str = (
         "postgresql+psycopg://campushire:campushire_dev_password@localhost:5433/campushire"
@@ -34,6 +37,18 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
 
     frontend_origin: str = "http://localhost:5173"
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def normalize_database_url(cls, value: str) -> str:
+        """Convert Render's postgres:// or postgresql:// URL to SQLAlchemy psycopg3 dialect."""
+        if not isinstance(value, str):
+            return value
+        if value.startswith("postgres://"):
+            return "postgresql+psycopg://" + value[len("postgres://") :]
+        if value.startswith("postgresql://"):
+            return "postgresql+psycopg://" + value[len("postgresql://") :]
+        return value
 
 
 @lru_cache
