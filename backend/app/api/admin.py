@@ -8,6 +8,7 @@ from app.database.session import get_db
 from app.models.user import User, UserRole
 from app.schemas.auth import UserResponse
 from app.schemas.phase4 import (
+    AdminProfileCorrectionRequest,
     AdminStudentItem,
     CompanyCreate,
     CompanyResponse,
@@ -57,6 +58,26 @@ def verify_student(
         admin_id=admin.id,
         student_id=student_id,
         verified=payload.verified,
+    )
+    return StudentProfileResponse.model_validate(profile)
+
+
+@router.patch("/students/{student_id}/profile", response_model=StudentProfileResponse)
+def correct_student_profile(
+    student_id: int,
+    payload: AdminProfileCorrectionRequest,
+    admin: User = Depends(require_role(UserRole.ADMIN)),
+    db: Session = Depends(get_db),
+) -> StudentProfileResponse:
+    profile = phase4_service.admin_correct_student_profile(
+        db,
+        admin_id=admin.id,
+        student_id=student_id,
+        register_no=payload.register_no,
+        branch=payload.branch,
+        cgpa=payload.cgpa,
+        graduation_year=payload.graduation_year,
+        reason=payload.reason,
     )
     return StudentProfileResponse.model_validate(profile)
 

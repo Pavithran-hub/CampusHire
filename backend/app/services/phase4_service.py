@@ -53,13 +53,27 @@ def upsert_student_profile(
         db.add(profile)
         action = "student.profile_created"
     else:
-        # Lock CGPA once admin has verified the student profile.
-        if profile.verified and Decimal(str(profile.cgpa)) != Decimal(str(cgpa)):
-            raise AppError(
-                status_code=409,
-                code="CGPA_LOCKED",
-                message="CGPA cannot be changed after your profile has been verified.",
-            )
+        # Lock register_no, branch, graduation_year, and cgpa once admin verifies the profile.
+        if profile.verified:
+            changed_fields: list[str] = []
+            if profile.register_no != register_no:
+                changed_fields.append("register_no")
+            if profile.branch != branch:
+                changed_fields.append("branch")
+            if profile.graduation_year != graduation_year:
+                changed_fields.append("graduation_year")
+            if Decimal(str(profile.cgpa)) != Decimal(str(cgpa)):
+                changed_fields.append("cgpa")
+            if changed_fields:
+                raise AppError(
+                    status_code=409,
+                    code="PROFILE_LOCKED",
+                    message=(
+                        "Verified profile fields cannot be edited: "
+                        f"{', '.join(changed_fields)}. Contact the placement admin for corrections."
+                    ),
+                    details={"locked_fields": changed_fields},
+                )
         profile.register_no = register_no
         profile.branch = branch
         profile.cgpa = cgpa
@@ -145,6 +159,83 @@ def set_student_verification(
         entity="student_profile",
         entity_id=student_id,
         metadata={"verified": verified},
+    )
+    db.commit()
+    db.refresh(profile)
+    return profile
+
+
+def admin_correct_student_profile(
+    db: Session,
+    *,
+    admin_id: int,
+    student_id: int,
+    register_no: str,
+    branch: str,
+    cgpa: Decimal,
+    graduation_year: int,
+    reason: str,
+) -> StudentProfile:
+    """Allow an admin to correct a student's academic fields with a written reason."""
+    student = db.execute(
+        select(User)
+        .where(User.id == student_id, User.role == UserRole.STUDENT.value)
+        .with_for_update(key_share=True)
+    ).scalar_one_or_none()
+    if not student:
+        raise AppError(
+            status_code=404,
+            code="STUDENT_NOT_FOUND",
+            message="Student account not found.",
+        )
+
+    profile = db.execute(
+        select(StudentProfile)
+        .where(StudentProfile.user_id == student_id)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    ).scalar_one_or_none()
+    if not profile:
+        raise AppError(
+            status_code=404,
+            code="PROFILE_NOT_FOUND",
+            message="Student profile does not exist yet.",
+        )
+
+    before = {
+        "register_no": profile.register_no,
+        "branch": profile.branch,
+        "cgpa": float(profile.cgpa),
+        "graduation_year": profile.graduation_year,
+    }
+    profile.register_no = register_no
+    profile.branch = branch
+    profile.cgpa = cgpa
+    profile.graduation_year = graduation_year
+    after = {
+        "register_no": register_no,
+        "branch": branch,
+        "cgpa": float(cgpa),
+        "graduation_year": graduation_year,
+    }
+
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise AppError(
+            status_code=409,
+            code="REGISTER_NO_EXISTS",
+            message="This register number is already linked to another student.",
+        )
+
+    record_audit(
+        db,
+        actor_id=admin_id,
+        action="admin.student_profile_corrected",
+        entity="student_profile",
+        entity_id=student_id,
+        metadata={"reason": reason, "before": before, "after": after},
     )
     db.commit()
     db.refresh(profile)

@@ -54,6 +54,35 @@ class VerifyStudentRequest(BaseModel):
     verified: bool = True
 
 
+class AdminProfileCorrectionRequest(BaseModel):
+    register_no: str = Field(min_length=2, max_length=50)
+    branch: str = Field(min_length=2, max_length=50)
+    cgpa: Decimal = Field(ge=Decimal("0.00"), le=Decimal("10.00"))
+    graduation_year: int = Field(ge=2000, le=2100)
+    reason: str = Field(min_length=5, max_length=500)
+
+    @field_validator("register_no")
+    @classmethod
+    def clean_register_no(cls, v: str) -> str:
+        cleaned = v.strip().upper()
+        if len(cleaned) < 2:
+            raise ValueError("Register number must be at least 2 characters.")
+        return cleaned
+
+    @field_validator("branch")
+    @classmethod
+    def clean_branch(cls, v: str) -> str:
+        return v.strip().upper()
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, v: str) -> str:
+        cleaned = v.strip()
+        if len(cleaned) < 5:
+            raise ValueError("Correction reason must be at least 5 characters.")
+        return cleaned
+
+
 class CompanyCreate(BaseModel):
     name: str = Field(min_length=2, max_length=200)
     description: str = Field(default="", max_length=2000)

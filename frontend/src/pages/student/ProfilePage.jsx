@@ -83,7 +83,7 @@ export default function ProfilePage() {
               : "bg-amber-100 text-amber-800"
           }`}
         >
-          {isVerified ? "Verified (CGPA locked)" : "Pending Verification"}
+          {isVerified ? "Verified (Profile locked)" : "Pending Verification"}
         </span>
       </div>
 
@@ -119,9 +119,10 @@ export default function ProfilePage() {
             id="register_no"
             type="text"
             required
+            disabled={isVerified}
             value={form.register_no}
             onChange={(e) => setForm({ ...form, register_no: e.target.value })}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-slate-100 disabled:text-slate-500"
           />
         </div>
 
@@ -132,9 +133,10 @@ export default function ProfilePage() {
             </label>
             <select
               id="branch"
+              disabled={isVerified}
               value={form.branch}
               onChange={(e) => setForm({ ...form, branch: e.target.value })}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-slate-100 disabled:text-slate-500"
             >
               {BRANCHES.map((b) => (
                 <option key={b} value={b}>
@@ -152,11 +154,12 @@ export default function ProfilePage() {
               id="graduation_year"
               type="number"
               required
+              disabled={isVerified}
               min={2000}
               max={2100}
               value={form.graduation_year}
               onChange={(e) => setForm({ ...form, graduation_year: e.target.value })}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-slate-100 disabled:text-slate-500"
             />
           </div>
         </div>
@@ -186,10 +189,14 @@ export default function ProfilePage() {
 
         <button
           type="submit"
-          disabled={mutation.isPending}
+          disabled={mutation.isPending || isVerified}
           className="w-full rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60"
         >
-          {mutation.isPending ? "Saving..." : "Save Profile"}
+          {isVerified
+            ? "Profile Locked (Verified)"
+            : mutation.isPending
+            ? "Saving..."
+            : "Save Profile"}
         </button>
       </form>
     </div>

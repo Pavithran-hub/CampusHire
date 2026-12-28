@@ -1,4 +1,4 @@
-"""Phase 4 tests on campushire_test: student profiles, CGPA lock, companies, recruiters, verification."""
+"""Phase 4 tests on campushire_test: student profiles, locked fields, admin corrections, companies, recruiters."""
 
 import uuid
 
@@ -47,19 +47,23 @@ def _create_admin(client: TestClient, email: str, password: str = "AdminPass@123
     return res.json()["access_token"]
 
 
-def test_student_profile_upsert_and_cgpa_lock_after_verification(client: TestClient) -> None:
+def _register_student(client: TestClient, name: str, email: str) -> tuple[int, dict[str, str]]:
+    res = client.post(
+        "/api/v1/auth/register",
+        json={"name": name, "email": email, "password": "Password@123"},
+    )
+    assert res.status_code == 201
+    return res.json()["user"]["id"], {"Authorization": f"Bearer {res.json()['access_token']}"}
+
+
+def test_student_profile_locked_fields_admin_correction_and_unverify(client: TestClient) -> None:
     tag = _uid()
     s_email = f"s-{tag}@campushire.test"
     a_email = f"a-{tag}@campushire.test"
     reg_no = f"REG-{tag.upper()}"
+    new_reg_no = f"REG2-{tag.upper()}"
     try:
-        s_res = client.post(
-            "/api/v1/auth/register",
-            json={"name": "Karthik Reddy", "email": s_email, "password": "Password@123"},
-        )
-        s_token = s_res.json()["access_token"]
-        student_id = s_res.json()["user"]["id"]
-        s_headers = {"Authorization": f"Bearer {s_token}"}
+        student_id, s_headers = _register_student(client, "Karthik Reddy", s_email)
 
         # Before creating profile -> null
         assert client.get("/api/v1/students/me/profile", headers=s_headers).json() is None
@@ -82,16 +86,6 @@ def test_student_profile_upsert_and_cgpa_lock_after_verification(client: TestCli
         assert created.json()["verified"] is False
         assert created.json()["branch"] == "IT"
 
-        # Student cannot verify self -> 403
-        assert (
-            client.patch(
-                f"/api/v1/admin/students/{student_id}/verify",
-                headers=s_headers,
-                json={"verified": True},
-            ).status_code
-            == 403
-        )
-
         # Admin verifies student
         a_token = _create_admin(client, a_email)
         a_headers = {"Authorization": f"Bearer {a_token}"}
@@ -103,25 +97,174 @@ def test_student_profile_upsert_and_cgpa_lock_after_verification(client: TestCli
         assert ver.status_code == 200
         assert ver.json()["verified"] is True
 
-        # Changing CGPA after verification -> 409 CGPA_LOCKED
-        locked = client.put(
-            "/api/v1/students/me/profile",
-            headers=s_headers,
-            json={"register_no": reg_no, "branch": "CSE", "cgpa": 9.1, "graduation_year": 2027},
-        )
-        assert locked.status_code == 409
-        assert locked.json()["error"]["code"] == "CGPA_LOCKED"
+        # Each of the 4 fields is locked after verification -> 409 PROFILE_LOCKED
+        locked_cases = [
+            ("cgpa", {"register_no": reg_no, "branch": "IT", "cgpa": 9.10, "graduation_year": 2027}),
+            ("branch", {"register_no": reg_no, "branch": "CSE", "cgpa": 8.45, "graduation_year": 2027}),
+            ("graduation_year", {"register_no": reg_no, "branch": "IT", "cgpa": 8.45, "graduation_year": 2028}),
+            ("register_no", {"register_no": new_reg_no, "branch": "IT", "cgpa": 8.45, "graduation_year": 2027}),
+        ]
+        for field_name, payload in locked_cases:
+            res = client.put("/api/v1/students/me/profile", headers=s_headers, json=payload)
+            assert res.status_code == 409, f"Expected 409 for locked field {field_name}"
+            body = res.json()["error"]
+            assert body["code"] == "PROFILE_LOCKED"
+            assert field_name in body["details"]["locked_fields"]
 
-        # Keeping the same CGPA still works
+        # Submitting unchanged values still succeeds
         same = client.put(
             "/api/v1/students/me/profile",
             headers=s_headers,
-            json={"register_no": reg_no, "branch": "CSE", "cgpa": 8.45, "graduation_year": 2027},
+            json={"register_no": reg_no, "branch": "IT", "cgpa": 8.45, "graduation_year": 2027},
         )
         assert same.status_code == 200
-        assert same.json()["branch"] == "CSE"
+
+        # Admin correction without a valid written reason -> 422
+        no_reason = client.patch(
+            f"/api/v1/admin/students/{student_id}/profile",
+            headers=a_headers,
+            json={
+                "register_no": reg_no,
+                "branch": "CSE",
+                "cgpa": 8.75,
+                "graduation_year": 2027,
+                "reason": "fix",
+            },
+        )
+        assert no_reason.status_code == 422
+
+        # Admin correction with reason succeeds and writes an audit log with before/after/reason
+        corrected = client.patch(
+            f"/api/v1/admin/students/{student_id}/profile",
+            headers=a_headers,
+            json={
+                "register_no": reg_no,
+                "branch": "CSE",
+                "cgpa": 8.75,
+                "graduation_year": 2027,
+                "reason": "Transcript re-evaluation updated CGPA and branch code",
+            },
+        )
+        assert corrected.status_code == 200
+        assert corrected.json()["cgpa"] == 8.75
+        assert corrected.json()["branch"] == "CSE"
+        assert corrected.json()["verified"] is True
+
+        with SessionLocal() as db:
+            audit = db.execute(
+                select(AuditLog)
+                .where(
+                    AuditLog.entity == "student_profile",
+                    AuditLog.entity_id == str(student_id),
+                    AuditLog.action == "admin.student_profile_corrected",
+                )
+            ).scalar_one()
+            assert audit.metadata_json["before"]["cgpa"] == 8.45
+            assert audit.metadata_json["after"]["cgpa"] == 8.75
+            assert "Transcript" in audit.metadata_json["reason"]
+
+        # Unverify then student can re-edit all fields
+        unver = client.patch(
+            f"/api/v1/admin/students/{student_id}/verify",
+            headers=a_headers,
+            json={"verified": False},
+        )
+        assert unver.status_code == 200
+        assert unver.json()["verified"] is False
+
+        re_edit = client.put(
+            "/api/v1/students/me/profile",
+            headers=s_headers,
+            json={"register_no": new_reg_no, "branch": "ECE", "cgpa": 8.90, "graduation_year": 2028},
+        )
+        assert re_edit.status_code == 200
+        assert re_edit.json()["register_no"] == new_reg_no
+        assert re_edit.json()["branch"] == "ECE"
+        assert re_edit.json()["cgpa"] == 8.90
+        assert re_edit.json()["graduation_year"] == 2028
     finally:
         _cleanup([s_email, a_email])
+
+
+def test_duplicate_register_no_rejected(client: TestClient) -> None:
+    tag = _uid()
+    s1_email = f"s1-{tag}@campushire.test"
+    s2_email = f"s2-{tag}@campushire.test"
+    reg_no = f"DUP-{tag.upper()}"
+    try:
+        _, h1 = _register_student(client, "Student One", s1_email)
+        _, h2 = _register_student(client, "Student Two", s2_email)
+
+        r1 = client.put(
+            "/api/v1/students/me/profile",
+            headers=h1,
+            json={"register_no": reg_no, "branch": "IT", "cgpa": 8.1, "graduation_year": 2027},
+        )
+        assert r1.status_code == 200
+
+        r2 = client.put(
+            "/api/v1/students/me/profile",
+            headers=h2,
+            json={"register_no": reg_no.lower(), "branch": "CSE", "cgpa": 7.9, "graduation_year": 2027},
+        )
+        assert r2.status_code == 409
+        assert r2.json()["error"]["code"] == "REGISTER_NO_EXISTS"
+    finally:
+        _cleanup([s1_email, s2_email])
+
+
+def test_student_cannot_call_admin_apis(client: TestClient) -> None:
+    tag = _uid()
+    s_email = f"stu-{tag}@campushire.test"
+    try:
+        student_id, s_headers = _register_student(client, "Regular Student", s_email)
+
+        assert client.get("/api/v1/admin/students", headers=s_headers).status_code == 403
+        assert (
+            client.patch(
+                f"/api/v1/admin/students/{student_id}/verify",
+                headers=s_headers,
+                json={"verified": True},
+            ).status_code
+            == 403
+        )
+        assert (
+            client.patch(
+                f"/api/v1/admin/students/{student_id}/profile",
+                headers=s_headers,
+                json={
+                    "register_no": "HACK123",
+                    "branch": "CSE",
+                    "cgpa": 9.9,
+                    "graduation_year": 2027,
+                    "reason": "Unauthorized attempt",
+                },
+            ).status_code
+            == 403
+        )
+        assert client.get("/api/v1/admin/companies", headers=s_headers).status_code == 403
+        assert (
+            client.post(
+                "/api/v1/admin/companies",
+                headers=s_headers,
+                json={"name": f"FakeCo-{tag}", "description": "nope"},
+            ).status_code
+            == 403
+        )
+        assert (
+            client.post(
+                "/api/v1/admin/companies/1/recruiters",
+                headers=s_headers,
+                json={
+                    "name": "Fake HR",
+                    "email": f"fakehr-{tag}@campushire.test",
+                    "password": "Password@123",
+                },
+            ).status_code
+            == 403
+        )
+    finally:
+        _cleanup([s_email])
 
 
 def test_admin_creates_company_and_recruiter_with_audit(client: TestClient) -> None:
@@ -174,7 +317,9 @@ def test_admin_creates_company_and_recruiter_with_audit(client: TestClient) -> N
             actions = {
                 row.action
                 for row in db.execute(
-                    select(AuditLog).where(AuditLog.action.in_(["admin.company_created", "admin.recruiter_created"]))
+                    select(AuditLog).where(
+                        AuditLog.action.in_(["admin.company_created", "admin.recruiter_created"])
+                    )
                 ).scalars().all()
             }
             assert "admin.company_created" in actions
