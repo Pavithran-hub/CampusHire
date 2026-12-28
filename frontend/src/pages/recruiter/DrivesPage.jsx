@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, getErrorMessage } from "../../services/api.js";
 import { formatIST, localInputToISTIso } from "../../utils/time.js";
@@ -65,6 +66,15 @@ function RoundSlotsManager({ round, driveStatus }) {
               </div>
               <div className="flex items-center gap-2">
                 <span className="rounded bg-slate-200 px-2 py-0.5 capitalize">{slot.status}</span>
+                <span className="text-slate-500">
+                  {slot.seats_left ?? slot.capacity}/{slot.capacity} left
+                </span>
+                <Link
+                  to={`/recruiter/slots/${slot.id}/candidates`}
+                  className="rounded border border-blue-300 px-2 py-0.5 text-blue-700 hover:bg-blue-50"
+                >
+                  Candidates
+                </Link>
                 {slot.status === "draft" && !inactive && (
                   <button
                     type="button"

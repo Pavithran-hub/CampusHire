@@ -140,11 +140,10 @@ def hold_slot(
         if existing_booking is not None:
             return existing_booking, 200
 
-    # Step 3: Lock the target `slots` row with FOR NO KEY UPDATE.
+    # Step 3: Lock the target `slots` row with FOR NO KEY UPDATE. (TEMP: removed to prove race!)
     slot = db.execute(
         select(Slot)
         .where(Slot.id == slot_id)
-        .with_for_update(key_share=True)
         .execution_options(populate_existing=True)
     ).scalar_one_or_none()
     if not slot:

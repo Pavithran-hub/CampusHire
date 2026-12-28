@@ -10,6 +10,7 @@ from app.api.auth import router as auth_router
 from app.api.bookings import router as bookings_router
 from app.api.drives import router as drives_router
 from app.api.health import router as health_router
+from app.api.phase7 import router as phase7_router
 from app.api.students import router as students_router
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
@@ -43,6 +44,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_router, prefix="/api/v1")
     app.include_router(drives_router, prefix="/api/v1")
     app.include_router(bookings_router, prefix="/api/v1")
+    app.include_router(phase7_router, prefix="/api/v1")
 
     logger.info("CampusHire API initialized (env=%s)", settings.app_env)
     return app

@@ -9,6 +9,7 @@ import AdminDashboard from "./pages/admin/AdminDashboard.jsx";
 import CompaniesPage from "./pages/admin/CompaniesPage.jsx";
 import AdminDrivesPage from "./pages/admin/DrivesPage.jsx";
 import StudentsPage from "./pages/admin/StudentsPage.jsx";
+import CandidatesPage from "./pages/recruiter/CandidatesPage.jsx";
 import RecruiterDrivesPage from "./pages/recruiter/DrivesPage.jsx";
 import RecruiterDashboard from "./pages/recruiter/RecruiterDashboard.jsx";
 import StudentDrivesPage from "./pages/student/DrivesPage.jsx";
@@ -68,6 +69,14 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={["recruiter"]}>
               <RecruiterDrivesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/recruiter/slots/:slotId/candidates"
+          element={
+            <ProtectedRoute allowedRoles={["recruiter", "admin"]}>
+              <CandidatesPage />
             </ProtectedRoute>
           }
         />
