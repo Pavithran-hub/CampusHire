@@ -34,7 +34,7 @@ services:
     routes:
       - type: rewrite
         source: /api/*
-        destination: https://campushire-api.onrender.com/api/*
+        destination: https://campushire-api-8ugw.onrender.com/api/*
       - type: rewrite
         source: /*
         destination: /index.html
