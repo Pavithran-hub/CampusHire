@@ -147,6 +147,20 @@ def create_round(
     return RoundResponse.model_validate(rnd)
 
 
+def _to_slot_response(db: Session, slot) -> SlotResponse:
+    taken, left = phase5_service.get_slot_seat_counts(db, slot)
+    return SlotResponse(
+        id=slot.id,
+        round_id=slot.round_id,
+        start_time=slot.start_time,
+        end_time=slot.end_time,
+        capacity=slot.capacity,
+        status=slot.status,
+        seats_taken=taken,
+        seats_left=left,
+    )
+
+
 @router.get("/rounds/{round_id}/slots", response_model=list[SlotResponse])
 def list_slots(
     round_id: int,
@@ -154,7 +168,7 @@ def list_slots(
     db: Session = Depends(get_db),
 ) -> list[SlotResponse]:
     slots = phase5_service.list_slots(db, actor=current_user, round_id=round_id)
-    return [SlotResponse.model_validate(s) for s in slots]
+    return [_to_slot_response(db, s) for s in slots]
 
 
 @router.post(
@@ -169,7 +183,7 @@ def create_slot(
     db: Session = Depends(get_db),
 ) -> SlotResponse:
     slot = phase5_service.create_slot(db, actor=current_user, round_id=round_id, payload=payload)
-    return SlotResponse.model_validate(slot)
+    return _to_slot_response(db, slot)
 
 
 @router.patch("/slots/{slot_id}", response_model=SlotResponse)
@@ -180,7 +194,7 @@ def update_slot(
     db: Session = Depends(get_db),
 ) -> SlotResponse:
     slot = phase5_service.update_slot(db, actor=current_user, slot_id=slot_id, payload=payload)
-    return SlotResponse.model_validate(slot)
+    return _to_slot_response(db, slot)
 
 
 @router.post("/slots/{slot_id}/cancel", response_model=SlotResponse)
@@ -190,4 +204,4 @@ def cancel_slot(
     db: Session = Depends(get_db),
 ) -> SlotResponse:
     slot = phase5_service.cancel_slot(db, actor=current_user, slot_id=slot_id)
-    return SlotResponse.model_validate(slot)
+    return _to_slot_response(db, slot)

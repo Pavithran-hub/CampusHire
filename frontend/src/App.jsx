@@ -12,6 +12,7 @@ import StudentsPage from "./pages/admin/StudentsPage.jsx";
 import RecruiterDrivesPage from "./pages/recruiter/DrivesPage.jsx";
 import RecruiterDashboard from "./pages/recruiter/RecruiterDashboard.jsx";
 import StudentDrivesPage from "./pages/student/DrivesPage.jsx";
+import MyBookingsPage from "./pages/student/MyBookingsPage.jsx";
 import ProfilePage from "./pages/student/ProfilePage.jsx";
 import StudentDashboard from "./pages/student/StudentDashboard.jsx";
 
@@ -43,6 +44,14 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={["student"]}>
               <StudentDrivesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/student/bookings"
+          element={
+            <ProtectedRoute allowedRoles={["student"]}>
+              <MyBookingsPage />
             </ProtectedRoute>
           }
         />

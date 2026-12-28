@@ -169,6 +169,35 @@ def test_drive_ownership_admin_publish_and_slot_guards(client: TestClient) -> No
         assert pub.status_code == 200
         assert pub.json()["status"] == "published"
 
+        # After publishing, eligibility rules are locked -> 409 ELIGIBILITY_LOCKED
+        for locked_payload in [
+            {"min_cgpa": 8.0},
+            {"allowed_branches": ["CSE"]},
+            {"graduation_year": 2028},
+        ]:
+            locked = client.patch(f"/api/v1/drives/{drive_id}", headers=r1_h, json=locked_payload)
+            assert locked.status_code == 409
+            assert locked.json()["error"]["code"] == "ELIGIBILITY_LOCKED"
+
+        # Slots starting in the past are rejected -> 422 SLOT_IN_PAST
+        past_start = datetime.now(timezone.utc) - timedelta(hours=2)
+        past_end = past_start + timedelta(hours=1)
+        past_create = client.post(
+            f"/api/v1/rounds/{round_id}/slots",
+            headers=r1_h,
+            json={"start_time": past_start.isoformat(), "end_time": past_end.isoformat(), "capacity": 5},
+        )
+        assert past_create.status_code == 422
+        assert past_create.json()["error"]["code"] == "SLOT_IN_PAST"
+
+        past_update = client.patch(
+            f"/api/v1/slots/{slot_id}",
+            headers=r1_h,
+            json={"start_time": past_start.isoformat(), "end_time": past_end.isoformat()},
+        )
+        assert past_update.status_code == 422
+        assert past_update.json()["error"]["code"] == "SLOT_IN_PAST"
+
         # Recruiter 1 closes drive -> creating or publishing a slot must fail with 409 DRIVE_NOT_ACTIVE
         closed = client.post(f"/api/v1/drives/{drive_id}/close", headers=r1_h)
         assert closed.status_code == 200

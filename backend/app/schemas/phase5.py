@@ -146,3 +146,5 @@ class SlotResponse(BaseModel):
     end_time: datetime
     capacity: int
     status: str
+    seats_taken: int = 0
+    seats_left: int = 0

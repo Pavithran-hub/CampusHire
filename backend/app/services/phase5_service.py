@@ -1,12 +1,14 @@
 """Business logic for drives, server-side eligibility, interview rounds, and slots."""
 
+from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
+from app.models.booking import Booking, BookingStatus
 from app.models.company import Company
 from app.models.interview_round import InterviewRound
 from app.models.placement_drive import DriveStatus, PlacementDrive
@@ -15,6 +17,13 @@ from app.models.student_profile import StudentProfile
 from app.models.user import User, UserRole
 from app.schemas.phase5 import DriveCreate, DriveUpdate, RoundCreate, SlotCreate, SlotUpdate
 from app.services.audit_service import record_audit
+from app.services.booking_service import count_seats_taken, lazy_expire_holds
+from app.services.notification_service import queue_notification
+
+
+def _db_now(db: Session) -> datetime:
+    """Read authoritative UTC current time from PostgreSQL."""
+    return db.execute(text("SELECT clock_timestamp()")).scalar_one()
 
 
 def _require_drive_access(user: User, drive: PlacementDrive) -> None:
@@ -142,6 +151,22 @@ def update_drive(
         )
 
     updates = payload.model_dump(exclude_unset=True)
+    eligibility_fields = {"min_cgpa", "allowed_branches", "graduation_year"}
+    if drive.status != DriveStatus.DRAFT.value:
+        attempted = sorted(
+            field for field in updates.keys() if field in eligibility_fields and updates[field] is not None
+        )
+        if attempted:
+            raise AppError(
+                status_code=409,
+                code="ELIGIBILITY_LOCKED",
+                message=(
+                    "Eligibility rules cannot be changed after a drive is published: "
+                    f"{', '.join(attempted)}."
+                ),
+                details={"locked_fields": attempted},
+            )
+
     for field, value in updates.items():
         if value is not None:
             setattr(drive, field, value)
@@ -222,17 +247,40 @@ def change_drive_status(
 
     # Lock all drive slots in ascending ID order when cancelling a drive.
     if new_status == DriveStatus.CANCELLED:
+        now = _db_now(db)
         slots = db.execute(
             select(Slot)
             .join(InterviewRound, InterviewRound.id == Slot.round_id)
             .where(InterviewRound.drive_id == drive.id)
             .order_by(Slot.id.asc())
             .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
         ).scalars().all()
+        slot_ids = [s.id for s in slots]
         for slot in slots:
             slot.status = SlotStatus.CANCELLED.value
+        drive.status = new_status.value
+        if slot_ids:
+            active_bookings = db.execute(
+                select(Booking)
+                .where(
+                    Booking.slot_id.in_(slot_ids),
+                    Booking.status.in_((BookingStatus.HELD.value, BookingStatus.CONFIRMED.value)),
+                )
+                .execution_options(populate_existing=True)
+            ).scalars().all()
+            for booking in active_bookings:
+                booking.status = BookingStatus.CANCELLED.value
+                booking.updated_at = now
+                queue_notification(
+                    db,
+                    user_id=booking.student_id,
+                    type="drive_cancelled",
+                    message=f"Drive '{drive.title}' was cancelled. Your booking #{booking.id} has been cancelled.",
+                )
+    else:
+        drive.status = new_status.value
 
-    drive.status = new_status.value
     record_audit(
         db,
         actor_id=actor.id,
@@ -398,6 +446,14 @@ def create_slot(db: Session, *, actor: User, round_id: int, payload: SlotCreate)
             message=f"Cannot create a slot for a '{drive.status}' drive.",
         )
 
+    now = _db_now(db)
+    if payload.start_time <= now:
+        raise AppError(
+            status_code=422,
+            code="SLOT_IN_PAST",
+            message="Slot start_time must be in the future.",
+        )
+
     slot = Slot(
         round_id=round_id,
         start_time=payload.start_time,
@@ -471,6 +527,35 @@ def update_slot(db: Session, *, actor: User, slot_id: int, payload: SlotUpdate) 
             message="end_time must be after start_time.",
         )
 
+    now = _db_now(db)
+    lazy_expire_holds(db, now=now, slot_id=slot.id)
+    seats_taken = count_seats_taken(db, slot_id=slot.id, now=now)
+
+    time_changed = (
+        (payload.start_time is not None and payload.start_time != slot.start_time)
+        or (payload.end_time is not None and payload.end_time != slot.end_time)
+    )
+    if time_changed and seats_taken > 0:
+        raise AppError(
+            status_code=409,
+            code="SLOT_HAS_ACTIVE_BOOKINGS",
+            message="Cannot change a slot's time once it has active bookings.",
+        )
+
+    if payload.capacity is not None and payload.capacity < seats_taken:
+        raise AppError(
+            status_code=409,
+            code="CAPACITY_BELOW_SEATS_TAKEN",
+            message=f"Capacity cannot be less than seats currently taken ({seats_taken}).",
+        )
+
+    if payload.start_time is not None and payload.start_time <= now:
+        raise AppError(
+            status_code=422,
+            code="SLOT_IN_PAST",
+            message="Slot start_time must be in the future.",
+        )
+
     slot.start_time = new_start
     slot.end_time = new_end
     if payload.capacity is not None:
@@ -517,14 +602,42 @@ def cancel_slot(db: Session, *, actor: User, slot_id: int) -> Slot:
             message="Slot is already cancelled.",
         )
 
+    now = _db_now(db)
+    # Mark slot cancelled FIRST while holding the lock so any racing booking sees 'cancelled'.
     slot.status = SlotStatus.CANCELLED.value
+    active_bookings = db.execute(
+        select(Booking)
+        .where(
+            Booking.slot_id == slot.id,
+            Booking.status.in_((BookingStatus.HELD.value, BookingStatus.CONFIRMED.value)),
+        )
+        .execution_options(populate_existing=True)
+    ).scalars().all()
+    for booking in active_bookings:
+        booking.status = BookingStatus.CANCELLED.value
+        booking.updated_at = now
+        queue_notification(
+            db,
+            user_id=booking.student_id,
+            type="slot_cancelled",
+            message=f"Your interview slot #{slot.id} was cancelled. Booking #{booking.id} has been cancelled.",
+        )
+
     record_audit(
         db,
         actor_id=actor.id,
         action="slot.cancelled",
         entity="slot",
         entity_id=slot.id,
+        metadata={"cancelled_bookings": len(active_bookings)},
     )
     db.commit()
     db.refresh(slot)
     return slot
+
+
+def get_slot_seat_counts(db: Session, slot: Slot) -> tuple[int, int]:
+    """Return (seats_taken, seats_left) using live DB clock_timestamp()."""
+    now = _db_now(db)
+    taken = count_seats_taken(db, slot_id=slot.id, now=now)
+    return taken, max(0, slot.capacity - taken)

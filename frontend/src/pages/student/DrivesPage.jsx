@@ -1,9 +1,21 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, getErrorMessage } from "../../services/api.js";
 import { formatIST } from "../../utils/time.js";
 
-function DriveSlots({ round }) {
+function makeIdempotencyKey() {
+  if (typeof crypto !== "undefined" && crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+  return `hold-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function DriveSlots({ round, eligible }) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [error, setError] = useState("");
+
   const { data: slots = [], isLoading } = useQuery({
     queryKey: ["round-slots", round.id],
     queryFn: async () => {
@@ -12,23 +24,65 @@ function DriveSlots({ round }) {
     },
   });
 
+  const holdMutation = useMutation({
+    mutationFn: async (slotId) => {
+      const { data } = await api.post(
+        `/slots/${slotId}/bookings`,
+        {},
+        { headers: { "Idempotency-Key": makeIdempotencyKey() } }
+      );
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["round-slots", round.id] });
+      queryClient.invalidateQueries({ queryKey: ["my-bookings"] });
+      navigate("/student/bookings");
+    },
+    onError: (err) => setError(getErrorMessage(err)),
+  });
+
   if (isLoading) return <p className="text-xs text-slate-500">Loading slots...</p>;
   if (slots.length === 0) return <p className="text-xs text-slate-500">No published slots yet.</p>;
 
   return (
-    <ul className="mt-2 space-y-1.5">
-      {slots.map((slot) => (
-        <li
-          key={slot.id}
-          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
-        >
-          <span>
-            {formatIST(slot.start_time)} → {formatIST(slot.end_time)}
-          </span>
-          <span className="font-medium text-slate-700">Capacity: {slot.capacity}</span>
-        </li>
-      ))}
-    </ul>
+    <div className="mt-2 space-y-1.5">
+      {error && (
+        <p className="rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs text-red-700">
+          {error}
+        </p>
+      )}
+      <ul className="space-y-1.5">
+        {slots.map((slot) => {
+          const full = (slot.seats_left ?? slot.capacity) <= 0;
+          return (
+            <li
+              key={slot.id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+            >
+              <span>
+                {formatIST(slot.start_time)} → {formatIST(slot.end_time)}
+              </span>
+              <div className="flex items-center gap-3">
+                <span className={`font-medium ${full ? "text-red-600" : "text-emerald-700"}`}>
+                  {slot.seats_left ?? slot.capacity} / {slot.capacity} left
+                </span>
+                <button
+                  type="button"
+                  disabled={!eligible || full || holdMutation.isPending}
+                  onClick={() => {
+                    setError("");
+                    holdMutation.mutate(slot.id);
+                  }}
+                  className="rounded bg-blue-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                >
+                  {full ? "Full" : "Hold Seat (5 min)"}
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
@@ -55,7 +109,7 @@ function DriveDetails({ drive }) {
         <p className="text-xs text-slate-500">Checking eligibility...</p>
       ) : eligibility?.eligible ? (
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
-          Eligible for this drive. (Slot booking arrives in Phase 6.)
+          Eligible for this drive. Select a slot below to place a 5-minute hold.
         </div>
       ) : (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
@@ -81,7 +135,7 @@ function DriveDetails({ drive }) {
                 <div className="text-sm font-medium">
                   Round {rnd.sequence}: {rnd.name}
                 </div>
-                <DriveSlots round={rnd} />
+                <DriveSlots round={rnd} eligible={Boolean(eligibility?.eligible)} />
               </div>
             ))}
           </div>
