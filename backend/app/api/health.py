@@ -22,12 +22,13 @@ def health_check() -> dict:
     except Exception:
         checks["database"] = "unavailable"
 
-    try:
-        client = redis.from_url(settings.redis_url, socket_connect_timeout=1)
-        client.ping()
-        checks["redis"] = "ok"
-    except Exception:
-        checks["redis"] = "unavailable"
+    if settings.enable_redis_check:
+        try:
+            client = redis.from_url(settings.redis_url, socket_connect_timeout=1)
+            client.ping()
+            checks["redis"] = "ok"
+        except Exception:
+            checks["redis"] = "unavailable"
 
     overall = "ok" if all(v == "ok" for v in checks.values()) else "degraded"
     return {"status": overall, "service": settings.app_name, "checks": checks}

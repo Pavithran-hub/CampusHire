@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     app_env: str = "development"
     app_name: str = "CampusHire"
     log_level: str = "INFO"
+    enable_redis_check: bool = True
 
     database_url: str = (
         "postgresql+psycopg://campushire:campushire_dev_password@localhost:5433/campushire"

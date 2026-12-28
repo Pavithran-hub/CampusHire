@@ -1,0 +1,23 @@
+# Same-site reverse proxy & static SPA server for CampusHire Release 1.
+# Set SITE_ADDRESS to your domain (e.g. campushire.example.com) for automatic HTTPS via Let's Encrypt.
+{$SITE_ADDRESS::80} {
+    encode gzip
+
+    # Proxy API requests to FastAPI on the same origin (HttpOnly SameSite cookies work cleanly).
+    handle /api/* {
+        reverse_proxy backend:8000
+    }
+
+    # Serve built React static files with SPA history fallback.
+    handle {
+        root * /srv
+        try_files {path} /index.html
+        file_server
+    }
+
+    header {
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy strict-origin-when-cross-origin
+    }
+}

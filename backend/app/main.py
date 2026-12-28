@@ -22,6 +22,14 @@ logger = logging.getLogger(__name__)
 
 
 def create_app() -> FastAPI:
+    if settings.app_env.lower() == "production":
+        if "change-me" in settings.jwt_secret_key or len(settings.jwt_secret_key) < 32:
+            raise RuntimeError(
+                "Production requires a strong JWT_SECRET_KEY (at least 32 characters)."
+            )
+        if not settings.cookie_secure:
+            raise RuntimeError("Production requires COOKIE_SECURE=true (HTTPS).")
+
     app = FastAPI(
         title="CampusHire API",
         version="0.2.0",
