@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext.jsx";
 
 export default function RecruiterDashboard() {
@@ -12,9 +13,14 @@ export default function RecruiterDashboard() {
             {user.role}
           </span>
         </p>
-        <p className="mt-2 text-sm text-slate-500">
-          Drive requirements, rounds, slots, candidates, attendance, and results arrive in Phases 5–7.
-        </p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Link
+            to="/recruiter/drives"
+            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          >
+            Manage Drives, Rounds & Slots
+          </Link>
+        </div>
       </div>
     </div>
   );

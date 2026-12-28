@@ -26,6 +26,12 @@ export default function AdminDashboard() {
           >
             Verify Students
           </Link>
+          <Link
+            to="/admin/drives"
+            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Manage & Publish Drives
+          </Link>
         </div>
       </div>
     </div>
