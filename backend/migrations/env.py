@@ -7,6 +7,7 @@ from sqlalchemy import engine_from_config, pool
 
 from app.core.config import get_settings
 from app.database.base import Base
+from app.database.session import build_database_connect_args
 import app.models  # noqa: F401 - ensures models register on Base.metadata
 
 config = context.config
@@ -39,6 +40,7 @@ def run_migrations_online() -> None:
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        connect_args=build_database_connect_args(settings.database_url),
     )
     with connectable.connect() as connection:
         context.configure(
