@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.core.security import hash_password
+from app.models.audit_log import AuditLog
 from app.models.company import Company
 from app.models.student_profile import StudentProfile
 from app.models.user import User, UserRole
@@ -107,6 +108,31 @@ def upsert_student_profile(
     db.refresh(profile)
     return profile
 
+
+def list_audit_logs(
+    db: Session, *, page: int = 1, page_size: int = 20
+) -> tuple[list[dict], int]:
+    """Return a newest-first paginated audit log without internal ORM state."""
+    total = db.execute(select(func.count()).select_from(AuditLog)).scalar_one()
+    rows = db.execute(
+        select(AuditLog)
+        .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).scalars().all()
+    items = [
+        {
+            "id": row.id,
+            "actor_id": row.actor_id,
+            "action": row.action,
+            "entity": row.entity,
+            "entity_id": row.entity_id,
+            "metadata": row.metadata_json,
+            "created_at": row.created_at,
+        }
+        for row in rows
+    ]
+    return items, total
 
 def list_students_paginated(
     db: Session, *, page: int = 1, page_size: int = 20

@@ -326,3 +326,29 @@ def test_admin_creates_company_and_recruiter_with_audit(client: TestClient) -> N
             assert "admin.recruiter_created" in actions
     finally:
         _cleanup([a_email, r_email], [cname])
+
+
+def test_admin_audit_logs_paginated_and_forbidden_to_other_roles(client: TestClient) -> None:
+    tag = _uid()
+    admin_email = f"audit-admin-{tag}@campushire.test"
+    student_email = f"audit-student-{tag}@campushire.test"
+    try:
+        admin_headers = {"Authorization": f"Bearer {_create_admin(client, admin_email)}"}
+        _, student_headers = _register_student(client, "Audit Student", student_email)
+
+        admin_response = client.get(
+            "/api/v1/admin/audit-logs?page=1&page_size=2", headers=admin_headers
+        )
+        assert admin_response.status_code == 200
+        body = admin_response.json()
+        assert body["page"] == 1
+        assert body["page_size"] == 2
+        assert len(body["items"]) == 2
+        assert body["total"] >= 2
+        assert all("action" in item and "metadata" in item for item in body["items"])
+
+        forbidden = client.get("/api/v1/admin/audit-logs", headers=student_headers)
+        assert forbidden.status_code == 403
+        assert client.get("/api/v1/admin/audit-logs?page=0", headers=admin_headers).status_code == 422
+    finally:
+        _cleanup([admin_email, student_email])

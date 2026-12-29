@@ -22,6 +22,16 @@ from app.services import phase4_service
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 
+@router.get("/audit-logs", response_model=PaginatedResponse)
+def list_audit_logs(
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    _admin: User = Depends(require_role(UserRole.ADMIN)),
+    db: Session = Depends(get_db),
+) -> PaginatedResponse:
+    items, total = phase4_service.list_audit_logs(db, page=page, page_size=page_size)
+    return PaginatedResponse(items=items, total=total, page=page, page_size=page_size)
+
 @router.get("/students", response_model=PaginatedResponse)
 def list_students(
     page: int = Query(default=1, ge=1),

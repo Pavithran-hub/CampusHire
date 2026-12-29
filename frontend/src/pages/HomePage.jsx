@@ -32,8 +32,8 @@ export default function HomePage() {
           Welcome to CampusHire
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-slate-600 sm:text-base">
-          Phase 2 skeleton is running. Use this page to verify connectivity
-          between React, FastAPI, PostgreSQL, and Redis.
+          Schedule clash-free campus placement interviews with verified student
+          profiles, published drives, and concurrency-safe interview bookings.
         </p>
       </div>
 

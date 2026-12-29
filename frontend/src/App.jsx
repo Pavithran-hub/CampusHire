@@ -6,6 +6,7 @@ import LoginPage from "./pages/LoginPage.jsx";
 import NotFoundPage from "./pages/NotFoundPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import AdminDashboard from "./pages/admin/AdminDashboard.jsx";
+import AuditLogsPage from "./pages/admin/AuditLogsPage.jsx";
 import CompaniesPage from "./pages/admin/CompaniesPage.jsx";
 import AdminDrivesPage from "./pages/admin/DrivesPage.jsx";
 import StudentsPage from "./pages/admin/StudentsPage.jsx";
@@ -109,6 +110,14 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={["admin"]}>
               <AdminDrivesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/audit-logs"
+          element={
+            <ProtectedRoute allowedRoles={["admin"]}>
+              <AuditLogsPage />
             </ProtectedRoute>
           }
         />

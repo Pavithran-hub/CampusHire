@@ -148,4 +148,4 @@ Only **3 services** run in Release 1 (`postgres`, `backend`, `web`/Caddy — no 
 ## Known Limits (Release 1)
 - Waitlist queuing and Celery promotion are not enabled yet (Release 2 Phase 9).
 - Notifications are stored in PostgreSQL (`status='pending'`) and not yet emailed via SMTP (Release 2 Phase 10).
-- Confirmed-only rescheduling, PDF resume uploads, reports, audit viewer UI, login rate limiting, and Locust load testing are scheduled for Release 2 (Phases 10–12).
+- Confirmed-only rescheduling, PDF resume uploads, reports, login rate limiting, and Locust load testing are scheduled for Release 2 (Phases 10–12). Admin audit-log review is available at `/admin/audit-logs` and is restricted server-side to admins.
